@@ -14,6 +14,10 @@
 # with a package pattern: salt*-3008.* for a major version, salt*-3008.6-* for an
 # exact release.
 #
+# The package cache timers are disabled: a container shares the host's boot clock,
+# so they fire as soon as it starts, slow its boot and hold the package lock while
+# a formula runs. The image is refreshed by its own update, once per session.
+#
 # Every platform must install its upgrade script at
 # /opt/saltstack-formula-tester/upgrade; in-place image updates run it.
 
@@ -29,7 +33,7 @@ RUN chmod 0755 /opt/saltstack-formula-tester/upgrade \
 	&& dnf --assumeyes --setopt=install_weak_deps=False install python3-dnf-plugin-versionlock \
 	&& printf '%s\n' "${salt_lock}" > /etc/dnf/plugins/versionlock.list \
 	&& dnf --assumeyes --setopt=install_weak_deps=False install systemd salt-minion \
-	&& systemctl disable salt-minion \
+	&& systemctl disable salt-minion dnf-makecache.timer \
 	&& systemctl mask getty.target systemd-udevd.service systemd-logind.service \
 	&& /opt/saltstack-formula-tester/upgrade
 

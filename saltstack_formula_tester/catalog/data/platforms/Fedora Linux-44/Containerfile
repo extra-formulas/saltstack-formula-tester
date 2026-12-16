@@ -8,6 +8,10 @@
 # (3008 -> below 3009, 3008.6 -> below 3008.7). Exact matches can't be used, as
 # the packages' release suffix (3008.6-0) is part of the comparison.
 #
+# The package cache timers are disabled: a container shares the host's boot clock,
+# so they fire as soon as it starts, slow its boot and hold the package lock while
+# a formula runs. The image is refreshed by its own update, once per session.
+#
 # Every platform must install its upgrade script at
 # /opt/saltstack-formula-tester/upgrade; in-place image updates run it.
 
@@ -23,7 +27,7 @@ RUN chmod 0755 /opt/saltstack-formula-tester/upgrade \
 	&& salt_upper="${SALT_VERSION%"${salt_last}"}$((salt_last + 1))" \
 	&& printf 'version = "1.0"\n\n[[packages]]\nname = "salt*"\n\n[[packages.conditions]]\nkey = "evr"\ncomparator = ">="\nvalue = "%s"\n\n[[packages.conditions]]\nkey = "evr"\ncomparator = "<"\nvalue = "%s"\n' "${SALT_VERSION}" "${salt_upper}" > /etc/dnf/versionlock.toml \
 	&& dnf --assumeyes --setopt=install_weak_deps=False install systemd salt-minion \
-	&& systemctl disable salt-minion \
+	&& systemctl disable salt-minion dnf-makecache.timer \
 	&& systemctl mask getty.target systemd-udevd.service systemd-logind.service \
 	&& /opt/saltstack-formula-tester/upgrade
 

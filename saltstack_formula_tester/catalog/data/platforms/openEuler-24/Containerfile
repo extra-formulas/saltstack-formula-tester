@@ -1,0 +1,38 @@
+# openEuler 24.03 with systemd as PID 1 and Salt installed from the official
+# repository.
+#
+# SALT_VERSION is the requested version, passed by the handler as given: a major
+# version (3008) installs the latest release of that line, an exact release
+# (3008.6) installs exactly that one. The dnf versionlock plugin keeps it there,
+# with a package pattern: salt*-3008.* for a major version, salt*-3008.6-* for an
+# exact release.
+#
+# The package cache timers are disabled: a container shares the host's boot clock,
+# so they fire as soon as it starts, slow its boot and hold the package lock while
+# a formula runs. The image is refreshed by its own update, once per session.
+#
+# The base image lacks util-linux: Salt's virtual grain runs its dmesg, and every
+# grain call fails without it.
+#
+# Every platform must install its upgrade script at
+# /opt/saltstack-formula-tester/upgrade; in-place image updates run it.
+
+FROM docker.io/openeuler/openeuler:24.03
+
+ARG SALT_VERSION
+
+COPY salt.repo /etc/yum.repos.d/salt.repo
+COPY upgrade /opt/saltstack-formula-tester/upgrade
+
+RUN chmod 0755 /opt/saltstack-formula-tester/upgrade \
+	&& case "${SALT_VERSION}" in *.*) salt_lock="salt*-${SALT_VERSION}-*" ;; *) salt_lock="salt*-${SALT_VERSION}.*" ;; esac \
+	&& dnf --assumeyes --setopt=install_weak_deps=False install python3-dnf-plugin-versionlock \
+	&& printf '%s\n' "${salt_lock}" > /etc/dnf/plugins/versionlock.list \
+	&& dnf --assumeyes --setopt=install_weak_deps=False install systemd util-linux salt-minion \
+	&& systemctl disable salt-minion dnf-makecache.timer \
+	&& systemctl mask getty.target systemd-udevd.service systemd-logind.service \
+	&& /opt/saltstack-formula-tester/upgrade
+
+STOPSIGNAL SIGRTMIN+3
+
+CMD ["/usr/sbin/init"]

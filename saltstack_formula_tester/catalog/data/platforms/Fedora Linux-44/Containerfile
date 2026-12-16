@@ -1,0 +1,32 @@
+# Fedora Linux 44 with systemd as PID 1 and Salt installed from the official
+# repository.
+#
+# SALT_VERSION is the requested version, passed by the handler as given: a major
+# version (3008) installs the latest release of that line, an exact release
+# (3008.6) installs exactly that one. A dnf versionlock keeps it there: at least
+# SALT_VERSION, and below SALT_VERSION with its last number increased by one
+# (3008 -> below 3009, 3008.6 -> below 3008.7). Exact matches can't be used, as
+# the packages' release suffix (3008.6-0) is part of the comparison.
+#
+# Every platform must install its upgrade script at
+# /opt/saltstack-formula-tester/upgrade; in-place image updates run it.
+
+FROM registry.fedoraproject.org/fedora:44
+
+ARG SALT_VERSION
+
+COPY salt.repo /etc/yum.repos.d/salt.repo
+COPY upgrade /opt/saltstack-formula-tester/upgrade
+
+RUN chmod 0755 /opt/saltstack-formula-tester/upgrade \
+	&& salt_last="${SALT_VERSION##*.}" \
+	&& salt_upper="${SALT_VERSION%"${salt_last}"}$((salt_last + 1))" \
+	&& printf 'version = "1.0"\n\n[[packages]]\nname = "salt*"\n\n[[packages.conditions]]\nkey = "evr"\ncomparator = ">="\nvalue = "%s"\n\n[[packages.conditions]]\nkey = "evr"\ncomparator = "<"\nvalue = "%s"\n' "${SALT_VERSION}" "${salt_upper}" > /etc/dnf/versionlock.toml \
+	&& dnf --assumeyes --setopt=install_weak_deps=False install systemd salt-minion \
+	&& systemctl disable salt-minion \
+	&& systemctl mask getty.target systemd-udevd.service systemd-logind.service \
+	&& /opt/saltstack-formula-tester/upgrade
+
+STOPSIGNAL SIGRTMIN+3
+
+CMD ["/usr/sbin/init"]

@@ -1,0 +1,24 @@
+# Catalog data.
+#
+# Which platforms exist is decided only by the directories in ./platforms, each
+# named after a Salt osfinger grain value (spaces included). This file holds data
+# about them; it never declares a platform on its own.
+
+# Salt major version used when a request doesn't name one: the latest LTS.
+salt_default: '3008'
+
+# Settings that apply to every platform, unless overridden in "platforms".
+#   salt: Salt major versions the platform supports
+#   arch: architectures, in OCI terms
+defaults:
+  salt: ['3006', '3007', '3008']
+  arch: [amd64, arm64]
+
+# Per-platform overrides of "defaults", keyed by osfinger. Every key must be a
+# platform directory.
+platforms: {}
+
+# Other names for a platform, for example a value a different Salt version reports
+# for the same system. Each alias maps to a platform directory name.
+aliases:
+  osfinger: {}

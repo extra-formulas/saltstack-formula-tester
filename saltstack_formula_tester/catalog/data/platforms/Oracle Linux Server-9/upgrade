@@ -1,0 +1,9 @@
+#!/bin/sh
+# Upgrade every installed package, Salt included (within the version the image was
+# locked to). Installed in the image as /opt/saltstack-formula-tester/upgrade and run
+# by in-place image updates.
+
+set -e
+
+dnf --assumeyes --refresh --setopt=install_weak_deps=False upgrade
+dnf clean all

@@ -1,0 +1,36 @@
+# Debian 12 (bookworm) with systemd as PID 1 and Salt installed from the official
+# onedir repository.
+#
+# SALT_VERSION is the requested version, passed by the handler as given: a major
+# version (3008) installs the latest release of that line, an exact release
+# (3008.6) installs exactly that one. The apt pin keeps it there, so later
+# upgrades stay within the requested version.
+#
+# Every platform must install its upgrade script at
+# /opt/saltstack-formula-tester/upgrade; in-place image updates run it.
+
+FROM public.ecr.aws/docker/library/debian:12
+
+ARG SALT_VERSION
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+COPY upgrade /opt/saltstack-formula-tester/upgrade
+
+RUN chmod 0755 /opt/saltstack-formula-tester/upgrade \
+	&& case "${SALT_VERSION}" in *.*) salt_pin="${SALT_VERSION}" ;; *) salt_pin="${SALT_VERSION}.*" ;; esac \
+	&& apt-get update \
+	&& apt-get install --yes --no-install-recommends ca-certificates curl systemd systemd-sysv \
+	&& mkdir -p /etc/apt/keyrings \
+	&& curl -fsSL -o /etc/apt/keyrings/salt-archive-keyring.pgp https://packages.broadcom.com/artifactory/api/security/keypair/SaltProjectKey/public \
+	&& curl -fsSL -o /etc/apt/sources.list.d/salt.sources https://github.com/saltstack/salt-install-guide/releases/latest/download/salt.sources \
+	&& printf 'Package: salt-*\nPin: version %s\nPin-Priority: 1001\n' "${salt_pin}" > /etc/apt/preferences.d/salt-pin-1001 \
+	&& apt-get update \
+	&& apt-get install --yes --no-install-recommends salt-minion \
+	&& systemctl disable salt-minion \
+	&& systemctl mask getty.target systemd-udevd.service systemd-logind.service \
+	&& /opt/saltstack-formula-tester/upgrade
+
+STOPSIGNAL SIGRTMIN+3
+
+CMD ["/lib/systemd/systemd"]

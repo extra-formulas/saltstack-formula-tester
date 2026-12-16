@@ -1,0 +1,52 @@
+[build-system]
+requires = ['setuptools', 'wheel', 'simplifiedapp', 'PyYAML']
+build-backend = 'setuptools.build_meta:__legacy__'
+
+[project]
+name = 'saltstack-formula-tester'
+dynamic = ['version', 'description', 'readme']
+requires-python = '>=3.10'
+authors = [
+	{ name = 'Irving Leonard', email = 'irvingleonard@gmail.com'}
+]
+keywords = ['salt', 'saltstack', 'formula', 'test']
+license = 'Unlicense'
+classifiers = [
+	'Development Status :: 3 - Alpha',
+	'Environment :: Console',
+	'Framework :: Pytest',
+	'Intended Audience :: Developers',
+#	'License :: OSI Approved :: The Unlicense (Unlicense)',
+	'Natural Language :: English',
+	'Operating System :: POSIX :: Linux',
+	'Programming Language :: Python',
+	'Programming Language :: Python :: 3',
+	'Topic :: Software Development :: Testing',
+]
+dependencies = [
+	'PyYAML',
+	'simplifiedapp',
+]
+
+[project.optional-dependencies]
+test = [
+	'pytest'
+]
+
+[project.urls]
+homepage = 'https://github.com/extra-formulas/saltstack-formula-tester'
+# documentation = 'https://github.com/extra-formulas/saltstack-formula-tester'
+repository = 'https://github.com/extra-formulas/saltstack-formula-tester.git'
+
+[tool.setuptools.packages.find]
+include = ['saltstack_formula_tester*']
+
+[tool.setuptools.package-data]
+'saltstack_formula_tester.catalog' = ['data/**/*']
+
+[tool.pytest.ini_options]
+testpaths = ['tests']
+addopts = '-m "not integration"'
+markers = [
+	'integration: needs a container engine and network access; run with -m integration',
+]

@@ -1,2 +1,2 @@
-# .template
-A base template for all new repositories in this organization
+# saltstack-formula-tester
+A test harness for SaltStack formulas.

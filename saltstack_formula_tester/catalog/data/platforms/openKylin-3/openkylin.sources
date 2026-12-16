@@ -1,0 +1,18 @@
+# openKylin's repository, with the suites and components the base image itself
+# uses, replacing its sources only to change the host: the image points at
+# openKylin's internal build servers (archive.build.openkylin.top, plus a PPA on
+# ppa.build.openkylin.top that isn't needed here).
+#
+# huanghe-proposed is not optional: the image is built from it (systemd 259,
+# OpenSSL 3.5), while huanghe alone holds older versions that conflict with what
+# is installed. huanghe-updates and huanghe-security exist but are empty.
+#
+# The packages come from the Alibaba Cloud mirror: openKylin's own servers
+# (archive.openkylin.top) can't be reached from many networks outside China.
+# Plain HTTP: the image has no CA certificates until its first install, and apt
+# checks the signatures anyway.
+Types: deb
+URIs: http://mirrors.aliyun.com/openkylin
+Suites: huanghe huanghe-proposed
+Components: main
+Signed-By: /usr/share/keyrings/openkylin-archive-keyring.gpg

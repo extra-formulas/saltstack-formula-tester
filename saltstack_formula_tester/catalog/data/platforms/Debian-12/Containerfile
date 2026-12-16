@@ -10,6 +10,9 @@
 # so they fire as soon as it starts, slow its boot and hold the package lock while
 # a formula runs. The image is refreshed by its own update, once per session.
 #
+# salt.sources is put in place only once the key is: the first apt-get update
+# runs before curl and its CA certificates are installed.
+#
 # Every platform must install its upgrade script at
 # /opt/saltstack-formula-tester/upgrade; in-place image updates run it.
 
@@ -19,6 +22,7 @@ ARG SALT_VERSION
 
 ENV DEBIAN_FRONTEND=noninteractive
 
+COPY salt.sources /tmp/salt.sources
 COPY upgrade /opt/saltstack-formula-tester/upgrade
 
 RUN chmod 0755 /opt/saltstack-formula-tester/upgrade \
@@ -26,8 +30,8 @@ RUN chmod 0755 /opt/saltstack-formula-tester/upgrade \
 	&& apt-get update \
 	&& apt-get install --yes --no-install-recommends ca-certificates curl systemd systemd-sysv \
 	&& mkdir -p /etc/apt/keyrings \
-	&& curl -fsSL -o /etc/apt/keyrings/salt-archive-keyring.pgp https://packages.broadcom.com/artifactory/api/security/keypair/SaltProjectKey/public \
-	&& curl -fsSL -o /etc/apt/sources.list.d/salt.sources https://github.com/saltstack/salt-install-guide/releases/latest/download/salt.sources \
+	&& curl -fsSL -o /etc/apt/keyrings/salt-archive-keyring.asc https://packages.broadcom.com/artifactory/api/security/keypair/SaltProjectKey/public \
+	&& mv /tmp/salt.sources /etc/apt/sources.list.d/salt.sources \
 	&& printf 'Package: salt-*\nPin: version %s\nPin-Priority: 1001\n' "${salt_pin}" > /etc/apt/preferences.d/salt-pin-1001 \
 	&& apt-get update \
 	&& apt-get install --yes --no-install-recommends salt-minion \

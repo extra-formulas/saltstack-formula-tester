@@ -7,6 +7,8 @@ Container images are prepared once per session: the first time a session needs a
 
 Started containers are disposable: each one runs systemd as PID 1, gets files copied in, runs Salt locally (masterless) and is removed afterwards.
 
+Everything the harness creates carries its labels, so :func:`purge_builds` can remove it all, and nothing else.
+
 The VM handler is not implemented yet.
 """
 
@@ -40,6 +42,7 @@ UPGRADE_SCRIPT = '/opt/saltstack-formula-tester/upgrade'
 
 BASELINE_SIZE_LABEL = f'{LABEL_PREFIX}.baseline-size'
 DEFINITION_LABEL = f'{LABEL_PREFIX}.definition-sha256'
+OSFINGER_LABEL = f'{LABEL_PREFIX}.osfinger'
 SESSION_LABEL = f'{LABEL_PREFIX}.session'
 
 
@@ -56,22 +59,71 @@ def session_id():
 	return environ.get(SESSION_ENVIRONMENT) or environ.get('PYTEST_XDIST_TESTRUNUID') or uuid4().hex
 
 
+def lock_path(reference):
+	"""The lock file of an image reference.
+
+	Lock files live in the user's cache directory (``$XDG_CACHE_HOME``, or ``~/.cache``), under ``saltstack-formula-tester/locks``.
+
+	:param reference: the image reference
+	:type reference: str
+	:returns: the path of its lock file (which may not exist yet)
+	:rtype: pathlib.Path
+	"""
+
+	lock_dir = Path(environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'saltstack-formula-tester' / 'locks'
+	return lock_dir / (sub(r'[^A-Za-z0-9._-]', '_', reference) + '.lock')
+
+
 @contextmanager
 def image_lock(reference):
 	"""Hold an exclusive lock on an image reference, across processes.
-
-	The lock file lives in the user's cache directory (``$XDG_CACHE_HOME``, or ``~/.cache``), under ``saltstack-formula-tester/locks``.
 
 	:param reference: the image reference to lock
 	:type reference: str
 	"""
 
-	lock_dir = Path(environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'saltstack-formula-tester' / 'locks'
-	lock_dir.mkdir(parents=True, exist_ok=True)
-	lock_path = lock_dir / (sub(r'[^A-Za-z0-9._-]', '_', reference) + '.lock')
-	with lock_path.open('w') as lock_fd:
+	path = lock_path(reference)
+	path.parent.mkdir(parents=True, exist_ok=True)
+	with path.open('w') as lock_fd:
 		flock(lock_fd, LOCK_EX)
 		yield
+
+
+def purge_builds(osfinger=None, force=False):
+	"""Remove what the harness created: its containers, its images and their lock files.
+
+	Only what carries the harness's labels is touched; base images pulled to build from, and anything else on the host, stay. Containers go first, since a container keeps its image. A running container is left alone unless ``force`` is given, and so is its image. Each image is removed under its lock, so an image another process is preparing is removed after that, not in the middle of it; don't purge while tests are running, though, since a session keeps using the images it prepared.
+
+	:param osfinger: only purge this platform (its canonical osfinger, like ``Rocky Linux-9``); all platforms if not given
+	:type osfinger: str or None
+	:param force: also stop and remove running containers
+	:type force: bool
+	:returns: the IDs of the containers removed, the references of the images removed (an untagged image by its ID), and those kept
+	:rtype: dict
+	"""
+
+	engine = detect_engine()
+	label = OSFINGER_LABEL if osfinger is None else f'{OSFINGER_LABEL}={osfinger}'
+	result = {'containers_removed': [], 'containers_kept': [], 'images_removed': [], 'images_kept': []}
+	for container, running in engine.containers(label).items():
+		if running and not force:
+			LOGGER.warning('Keeping running container %s (use force to remove it)', container)
+			result['containers_kept'].append(container)
+		elif engine.remove_container(container):
+			result['containers_removed'].append(container)
+		else:
+			result['containers_kept'].append(container)
+	for image, references in engine.images(label).items():
+		if not references:
+			result['images_removed' if engine.remove_image(image) else 'images_kept'].append(image)
+			continue
+		for reference in references:
+			with image_lock(reference):
+				removed = engine.remove_image(reference)
+				if removed:
+					lock_path(reference).unlink(missing_ok=True)
+			result['images_removed' if removed else 'images_kept'].append(reference)
+	return result
 
 
 def image_name(osfinger):
@@ -213,7 +265,7 @@ class ContainerHandler(Handler):
 	def build(self):
 		"""Build the image from scratch, pulling a fresh base image.
 
-		The platform's Containerfile gets ``SALT_VERSION`` as a build argument and its own directory as the build context. The image is labelled with what produced it, and it must provide the upgrade script (:data:`UPGRADE_SCRIPT`) that in-place updates rely on.
+		The platform's Containerfile gets ``SALT_VERSION`` and ``TARGETARCH`` (the architecture, as in ``linux/<arch>``) as build arguments and its own directory as the build context. ``TARGETARCH`` is passed explicitly because only BuildKit and Podman set it on their own: Docker's classic builder leaves it empty, which breaks a ``FROM`` that names an architecture-specific tag. The image is labelled with what produced it, and it must provide the upgrade script (:data:`UPGRADE_SCRIPT`) that in-place updates rely on.
 
 		:returns: the ID of the new image
 		:rtype: str
@@ -222,7 +274,7 @@ class ContainerHandler(Handler):
 
 		context = self.definition.parent
 		labels = {
-			f'{LABEL_PREFIX}.osfinger': self.osfinger,
+			OSFINGER_LABEL: self.osfinger,
 			f'{LABEL_PREFIX}.salt-version': self.salt_version,
 			f'{LABEL_PREFIX}.arch': self.arch,
 			DEFINITION_LABEL: definition_digest(context),
@@ -233,7 +285,7 @@ class ContainerHandler(Handler):
 			'context': context,
 			'containerfile': self.definition,
 			'reference': self.image_reference,
-			'build_args': {'SALT_VERSION': self.salt_version},
+			'build_args': {'SALT_VERSION': self.salt_version, 'TARGETARCH': self.arch},
 			'labels': labels,
 			'platform': f'linux/{self.arch}',
 		}

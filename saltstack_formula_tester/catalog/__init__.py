@@ -8,7 +8,7 @@ from functools import cache
 from platform import machine
 from re import fullmatch
 
-from .handlers import ContainerHandler, VMHandler
+from .handlers import ContainerHandler, VMHandler, purge_builds
 from .resolver import Resolver
 
 HANDLERS = {

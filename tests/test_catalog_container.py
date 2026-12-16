@@ -170,7 +170,7 @@ def test_builds_when_missing(tmp_path):
 	assert build['context'] == tmp_path / 'Rocky Linux-9'
 	assert build['containerfile'] == tmp_path / 'Rocky Linux-9' / 'Containerfile'
 	assert build['reference'] == REFERENCE
-	assert build['build_args'] == {'SALT_VERSION': '3008'}
+	assert build['build_args'] == {'SALT_VERSION': '3008', 'TARGETARCH': 'amd64'}
 	assert build['platform'] == 'linux/amd64'
 	assert (build['pull'], build['use_cache']) == (True, True)
 	assert build['labels']['saltstack-formula-tester.osfinger'] == 'Rocky Linux-9'

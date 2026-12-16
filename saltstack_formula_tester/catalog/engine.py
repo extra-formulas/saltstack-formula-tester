@@ -9,11 +9,14 @@ Engines are detected in a fixed order (Podman first, then Docker), so the same h
 from functools import cache
 from json import JSONDecodeError, loads
 from logging import getLogger
+from re import fullmatch
 from shutil import which
 from subprocess import PIPE, run
 
 ENGINE_COMMANDS = ('podman', 'docker')
 ENGINE_NAMES = ('docker', 'podman')
+BUILD_STEP_PATTERN = r'\s*-+>\s+([0-9a-f]{12,64})\s*'
+BUILD_CACHE_PATTERN = r'\s*-+>\s+Using cache\b.*'
 ERROR_TAIL_LINES = 30
 LOGGER = getLogger(__name__)
 PULL_FLAGS = {
@@ -140,12 +143,14 @@ class ContainerEngine:
 		:type pull: bool
 		:param use_cache: whether the engine may reuse cached build steps
 		:type use_cache: bool
+		Build containers are removed even when a step fails (``--force-rm``). A failed build can still leave the images of the steps that succeeded: builders like Docker's classic one keep an image per step, and only the final image gets the labels. Those are read from the build's output and removed, as long as nothing else holds them (see :meth:`remove_untagged`).
+
 		:returns: the ID of the new image
 		:rtype: str
 		:raises EngineError: if the build fails
 		"""
 
-		arguments = ['build'] + PULL_FLAGS[(self.name, pull)] + ['--platform', platform, '--file', str(containerfile), '--tag', reference]
+		arguments = ['build', '--force-rm'] + PULL_FLAGS[(self.name, pull)] + ['--platform', platform, '--file', str(containerfile), '--tag', reference]
 		if not use_cache:
 			arguments.append('--no-cache')
 		for name, value in build_args.items():
@@ -154,11 +159,81 @@ class ContainerEngine:
 			arguments += ['--label', f'{name}={value}']
 		arguments.append(str(context))
 		LOGGER.info('Building %s with %s; this can take a few minutes', reference, self.name)
-		self.call(arguments)
+		result = self.execute(arguments)
+		if result.returncode:
+			self.remove_untagged(self.build_step_images(result.stdout))
+			details = result.stderr.strip() or result.stdout.strip() or f'exit status {result.returncode}'
+			details = '\n'.join(details.splitlines()[-ERROR_TAIL_LINES:])
+			raise EngineError(f'{self.name} build of {reference}: {details}')
 		image_id = self.image_id(reference)
 		if image_id is None:
 			raise EngineError(f'{self.name} reported a successful build, but {reference} is missing')
 		return image_id
+
+	@staticmethod
+	def build_step_images(output):
+		"""Find the images a build created for its steps, in its output.
+
+		Docker's classic builder reports each step's image as `` ---> <id>``, Podman as ``--> <id>``. A step answered from the cache reports its image too, right after a ``Using cache`` line; those images existed before the build, so they're left out.
+
+		:param output: the build's standard output
+		:type output: str
+		:returns: the step images' IDs, in build order
+		:rtype: list
+		"""
+
+		images = []
+		cached = False
+		for line in output.splitlines():
+			if fullmatch(BUILD_CACHE_PATTERN, line):
+				cached = True
+				continue
+			match = fullmatch(BUILD_STEP_PATTERN, line)
+			if match is None:
+				continue
+			if not cached:
+				images.append(match.group(1))
+			cached = False
+		return images
+
+	def containers(self, label):
+		"""List the containers, running or not, that carry a label.
+
+		A container carries its image's labels too, so this finds every container started from a labelled image.
+
+		:param label: a label name, or ``name=value``
+		:type label: str
+		:returns: the IDs of the containers, mapped to whether each one is running
+		:rtype: dict
+		"""
+
+		output = self.call(['ps', '--all', '--no-trunc', '--filter', f'label={label}', '--format', '{{.ID}} {{.State}}'])
+		containers = {}
+		for line in output.splitlines():
+			fields = line.split()
+			if fields:
+				containers[fields[0]] = fields[1:2] == ['running']
+		return containers
+
+	def images(self, label):
+		"""List the images that carry a label, with their references.
+
+		:param label: a label name, or ``name=value``
+		:type label: str
+		:returns: the IDs of the images, mapped to the list of their references (empty for an untagged image)
+		:rtype: dict
+		"""
+
+		output = self.call(['image', 'ls', '--no-trunc', '--filter', f'label={label}', '--format', '{{.ID}} {{.Repository}}:{{.Tag}}'])
+		images = {}
+		for line in output.splitlines():
+			fields = line.split()
+			if not fields:
+				continue
+			references = images.setdefault(fields[0], [])
+			if len(fields) > 1 and '<none>' not in fields[1]:
+				references.append(fields[1])
+		return images
 
 	def image_details(self, image):
 		"""Get an image's details, as the engine reports them.
@@ -214,6 +289,41 @@ class ContainerEngine:
 			LOGGER.debug('Keeping image %s: %s', image, error)
 			return False
 		return True
+
+	def remove_container(self, container):
+		"""Remove a container, stopping it first if it's running.
+
+		This is a clean-up: a failure is logged, not raised.
+
+		:param container: a container ID or name
+		:type container: str
+		:returns: whether the container was removed
+		:rtype: bool
+		"""
+
+		try:
+			self.call(['rm', '--force', '--volumes', container])
+		except EngineError as error:
+			LOGGER.warning('Unable to remove container %s: %s', container, error)
+			return False
+		return True
+
+	def remove_untagged(self, images):
+		"""Remove the images of a list that have no reference, newest first.
+
+		Tagged images are never removed: removing one by ID would delete it, references and all. An image still in use (by a container, or as the parent of another image) stays, as with :meth:`remove_image`, and images already gone (removing one can take its untagged parents along) are skipped.
+
+		:param images: image IDs, oldest first
+		:type images: list
+		"""
+
+		for image in reversed(images):
+			try:
+				details = self.image_details(image)
+			except EngineError:
+				continue
+			if not details.get('RepoTags'):
+				self.remove_image(image)
 
 	def info(self):
 		"""Get the engine's system information.

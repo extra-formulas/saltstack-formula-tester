@@ -4,4 +4,4 @@ This module tries to replace Test Kitchen, InSpec and the Ruby toolchain with a 
 
 __version__ = '0.0.1'
 
-from .catalog import osfinger
+from .catalog import osfinger, purge_builds

@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from fcntl import LOCK_EX, flock
 from functools import cache
 from hashlib import sha256
-from json import JSONDecodeError, loads
+from json import JSONDecodeError, dumps, loads
 from logging import getLogger
 from os import environ
 from pathlib import Path
@@ -30,6 +30,7 @@ from .engine import SYSTEMD_RUN_OPTIONS, EngineError, detect_engine
 
 BOOTED_STATES = ('running', 'degraded')
 DEFAULT_WAIT_TIMEOUT = 60
+FILE_ROOT = '/srv/salt'
 IMAGE_NAMESPACE = 'localhost/saltstack-formula-tester'
 LABEL_PREFIX = 'saltstack-formula-tester'
 LOGGER = getLogger(__name__)
@@ -489,6 +490,84 @@ class Container:
 		"""Magic representation method."""
 
 		return f'{type(self).__name__}(name={self.name!r})'
+
+	def apply_formula(self, formula, pillar=None, test=False, state=None):
+		"""Install a formula and apply it: :meth:`install_formula`, then :meth:`apply_state`.
+
+		:param formula: the formula's directory (the root of its repository)
+		:type formula: pathlib.Path or str
+		:param pillar: the pillar to apply it with
+		:type pillar: dict or None
+		:param test: whether to only report what would change (``test=True``)
+		:type test: bool
+		:param state: the state to apply; the formula's module, if it has only one
+		:type state: str or None
+		:returns: the result of :meth:`salt_call`
+		:rtype: dict
+		:raises ValueError: if no state is given and the formula has several modules
+		"""
+
+		modules = self.install_formula(formula)
+		if state is None:
+			if len(modules) != 1:
+				raise ValueError(f'{formula} has several modules ({", ".join(modules)}); say which state to apply')
+			state = modules[0]
+		return self.apply_state(state, pillar=pillar, test=test)
+
+	def apply_state(self, state, pillar=None, test=False):
+		"""Apply a state, masterless, with an inline pillar.
+
+		The pillar is given on the command line (``pillar=<JSON>``), so each call brings its own and no pillar files or top file are involved.
+
+		:param state: the state to apply, like ``bind`` or ``bind.config``
+		:type state: str
+		:param pillar: the pillar to apply it with
+		:type pillar: dict or None
+		:param test: whether to only report what would change (``test=True``)
+		:type test: bool
+		:returns: the result of :meth:`salt_call`; its ``return`` holds the state results, by state key (or the render errors, as a list)
+		:rtype: dict
+		"""
+
+		arguments = ['state.apply', state]
+		if pillar is not None:
+			arguments.append(f'pillar={dumps(pillar)}')
+		if test:
+			arguments.append('test=True')
+		return self.salt_call(arguments)
+
+	def install_formula(self, formula):
+		"""Copy a formula into the container's file root and sync its custom modules.
+
+		A formula follows the usual layout: a top-level directory per module (holding an ``init.sls``), and optional ``_modules``, ``_states`` and other ``_<type>`` directories of custom Salt modules. Each of those goes to :data:`FILE_ROOT` under its own name; anything else in the repository (documentation, tests, CI files) stays out. Custom modules are then synced (``saltutil.sync_all``), so a module that doesn't load fails here, not halfway through a state run.
+
+		:param formula: the formula's directory (the root of its repository)
+		:type formula: pathlib.Path or str
+		:returns: the names of the formula's modules
+		:rtype: list
+		:raises ValueError: if the directory holds no module
+		:raises saltstack_formula_tester.catalog.engine.EngineError: if copying or syncing fails
+		"""
+
+		formula = Path(formula)
+		modules = []
+		directories = []
+		for entry in sorted(formula.iterdir()):
+			if not entry.is_dir() or entry.name == '__pycache__':
+				continue
+			if entry.name.startswith('_'):
+				directories.append(entry)
+			elif (entry / 'init.sls').is_file():
+				directories.append(entry)
+				modules.append(entry.name)
+		if not modules:
+			raise ValueError(f'{formula} has no formula module (a top-level directory with an init.sls)')
+		for directory in directories:
+			self.put_files(directory, f'{FILE_ROOT}/{directory.name}')
+		sync = self.salt_call(['saltutil.sync_all'])
+		if sync['retcode']:
+			raise EngineError(f'syncing the custom modules of {formula} failed: {sync["stderr"].strip() or sync["stdout"].strip()}')
+		return modules
 
 	def put_files(self, source, destination):
 		"""Copy a local file or directory into the container.

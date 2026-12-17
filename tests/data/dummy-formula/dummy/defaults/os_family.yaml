@@ -1,0 +1,6 @@
+Debian:
+  pkg: cron
+  service: cron
+RedHat:
+  pkg: cronie
+  service: crond

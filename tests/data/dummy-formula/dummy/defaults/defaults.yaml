@@ -1,0 +1,5 @@
+config_dir: /etc/dummy
+config_file: /etc/dummy/dummy.conf
+banner_file: /etc/dummy/banner
+greeting: hello
+platform_note: generic

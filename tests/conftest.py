@@ -4,6 +4,8 @@
 from pytest import fixture
 from yaml import safe_dump
 
+pytest_plugins = ['pytester']
+
 BASE_CATALOG = {
 	'salt_default': '3008',
 	'defaults': {

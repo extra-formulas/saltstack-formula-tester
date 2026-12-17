@@ -523,3 +523,50 @@ def test_real_container(tmp_path):
 		assert result['retcode'] == 0, result
 		assert container.run(['cat', '/etc/demo.conf']).stdout.strip() == 'hello'
 	assert handler.engine.call(['ps', '--all', '--quiet', '--filter', f'name={container.name}']).strip() == ''
+
+
+DUMMY_FORMULA = Path(__file__).parent / 'data' / 'dummy-formula'
+
+
+def test_install_formula():
+	"""The module and the custom module directories are copied to the file root, then synced; nothing else is copied."""
+
+	engine = ScriptedEngine('docker', lambda arguments: (0, '{"local": {}}', ''))
+	modules = Container(engine, 'box').install_formula(DUMMY_FORMULA)
+	assert modules == ['dummy']
+	copies = [arguments for arguments, _ in engine.commands if arguments[0] == 'cp']
+	assert copies == [['cp', f'{DUMMY_FORMULA}/_modules/.', 'box:/srv/salt/_modules'], ['cp', f'{DUMMY_FORMULA}/_states/.', 'box:/srv/salt/_states'], ['cp', f'{DUMMY_FORMULA}/dummy/.', 'box:/srv/salt/dummy']]
+	assert engine.commands[-1][0] == ['exec', 'box'] + SALT_CALL + ['saltutil.sync_all']
+
+
+def test_install_formula_needs_a_module(tmp_path):
+	"""A directory without any module directory is refused before anything is copied."""
+
+	(tmp_path / '_modules').mkdir()
+	(tmp_path / 'docs').mkdir()
+	engine = ScriptedEngine('docker', lambda arguments: (0, '', ''))
+	with raises(ValueError, match='no formula module'):
+		Container(engine, 'box').install_formula(tmp_path)
+	assert not [arguments for arguments, _ in engine.commands if arguments[0] == 'cp']
+
+
+def test_install_formula_sync_failure():
+	"""A failed sync of the custom modules is an error."""
+
+	def answers(arguments):
+		"""Everything works but the sync."""
+
+		if arguments[-1] == 'saltutil.sync_all':
+			return (1, '', 'module failed to load\n')
+		return (0, '', '')
+
+	with raises(EngineError, match='module failed to load'):
+		Container(ScriptedEngine('docker', answers), 'box').install_formula(DUMMY_FORMULA)
+
+
+def test_apply_formula_command_line():
+	"""The formula's only module is applied, with the pillar inline as JSON, and test mode when asked."""
+
+	engine = ScriptedEngine('docker', lambda arguments: (0, '{"local": {}}', ''))
+	Container(engine, 'box').apply_formula(DUMMY_FORMULA, pillar={'dummy': {'use': True}}, test=True)
+	assert engine.commands[-1][0] == ['exec', 'box'] + SALT_CALL + ['state.apply', 'dummy', 'pillar={"dummy": {"use": true}}', 'test=True']

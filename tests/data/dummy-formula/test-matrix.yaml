@@ -1,0 +1,5 @@
+# Where the dummy formula's tests run: Salt versions (quoted), each mapped to platforms by osfinger.
+'3008':
+  osfinger: [Debian-13, Rocky Linux-9]
+'3006':
+  osfinger: Rocky Linux-9

@@ -28,6 +28,9 @@ dependencies = [
 	'simplifiedapp',
 ]
 
+[project.entry-points.pytest11]
+saltstack_formula_tester = 'saltstack_formula_tester.pytest_plugin'
+
 [project.optional-dependencies]
 test = [
 	'pytest'
@@ -46,6 +49,8 @@ include = ['saltstack_formula_tester*']
 
 [tool.pytest.ini_options]
 testpaths = ['tests']
+# tests/data holds sample projects (like the dummy formula), with tests of their own that the harness runs on purpose
+norecursedirs = ['tests/data']
 addopts = '-m "not integration"'
 markers = [
 	'integration: needs a container engine and network access; run with -m integration',

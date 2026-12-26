@@ -1,0 +1,50 @@
+# Ubuntu 21.04 with systemd as PID 1 and Salt installed from the official onedir
+# repository.
+#
+# SALT_VERSION is the requested version, passed by the handler as given: a major
+# version (3008) installs the latest release of that line, an exact release
+# (3008.6) installs exactly that one. The apt pin keeps it there, so later
+# upgrades stay within the requested version.
+#
+# The package cache timers are disabled: a container shares the host's boot clock,
+# so they fire as soon as it starts, slow its boot and hold the package lock while
+# a formula runs. The image is refreshed by its own update, once per session.
+# motd-news.timer goes too: it fetches Ubuntu's news over the network at boot.
+#
+# This release reached its end of life and lives on old-releases.ubuntu.com; the
+# image's sources (archive and security, or ports on arm64) are pointed there
+# before the first apt-get update.
+#
+# salt.sources is put in place only once the key is: the first apt-get update
+# runs before curl and its CA certificates are installed.
+#
+# Every platform must install its upgrade script at
+# /opt/saltstack-formula-tester/upgrade; in-place image updates run it.
+
+FROM public.ecr.aws/docker/library/ubuntu:21.04
+
+ARG SALT_VERSION
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+COPY salt.sources /tmp/salt.sources
+COPY upgrade /opt/saltstack-formula-tester/upgrade
+
+RUN chmod 0755 /opt/saltstack-formula-tester/upgrade \
+	&& case "${SALT_VERSION}" in *.*) salt_pin="${SALT_VERSION}" ;; *) salt_pin="${SALT_VERSION}.*" ;; esac \
+	&& sed -i -e 's#http://\(archive\|security\)\.ubuntu\.com/ubuntu/#http://old-releases.ubuntu.com/ubuntu/#' -e 's#http://ports\.ubuntu\.com/ubuntu-ports/#http://old-releases.ubuntu.com/ubuntu/#' /etc/apt/sources.list \
+	&& apt-get update \
+	&& apt-get install --yes --no-install-recommends ca-certificates curl systemd systemd-sysv \
+	&& mkdir -p /etc/apt/keyrings \
+	&& curl -fsSL -o /etc/apt/keyrings/salt-archive-keyring.asc https://packages.broadcom.com/artifactory/api/security/keypair/SaltProjectKey/public \
+	&& mv /tmp/salt.sources /etc/apt/sources.list.d/salt.sources \
+	&& printf 'Package: salt-*\nPin: version %s\nPin-Priority: 1001\n' "${salt_pin}" > /etc/apt/preferences.d/salt-pin-1001 \
+	&& apt-get update \
+	&& apt-get install --yes --no-install-recommends salt-minion \
+	&& systemctl disable salt-minion apt-daily.timer apt-daily-upgrade.timer motd-news.timer \
+	&& systemctl mask getty.target systemd-udevd.service systemd-logind.service \
+	&& /opt/saltstack-formula-tester/upgrade
+
+STOPSIGNAL SIGRTMIN+3
+
+CMD ["/lib/systemd/systemd"]

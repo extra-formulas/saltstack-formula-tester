@@ -1,0 +1,10 @@
+# The official Salt repository: onedir builds, one suite for every release. The
+# version is held by the apt pin the Containerfile writes.
+#
+# The keyring is binary (.gpg), converted by the Containerfile: this apt (1.3)
+# doesn't take an ASCII-armored key in Signed-By.
+Types: deb
+URIs: https://packages.broadcom.com/artifactory/saltproject-deb
+Suites: stable
+Components: main
+Signed-By: /etc/apt/keyrings/salt-archive-keyring.gpg

@@ -6,6 +6,9 @@ from yaml import safe_dump
 
 pytest_plugins = ['pytester']
 
+# How nested pytest sessions load the harness's plugin from this source tree. Installing the package registers it through its pytest11 entry point, but the tests must also pass where the package isn't installed (as in CI). Loading the module explicitly while the entry point is installed too fails ("already registered under a different name"), so the entry point is blocked first, and the same plugin loads either way.
+PLUGIN_OPTIONS = ['-p', 'no:saltstack_formula_tester', '-p', 'saltstack_formula_tester.pytest_plugin']
+
 BASE_CATALOG = {
 	'salt_default': '3008',
 	'defaults': {
@@ -19,6 +22,31 @@ BASE_CATALOG = {
 		'osfinger': {'Rocky-9': 'Rocky Linux-9'},
 	},
 }
+
+
+@fixture
+def plugin_options():
+	"""The command line options that load the harness's plugin in a nested pytest run (see :data:`PLUGIN_OPTIONS`).
+
+	:returns: the options
+	:rtype: list
+	"""
+
+	return list(PLUGIN_OPTIONS)
+
+
+@fixture
+def pytester(pytester, monkeypatch):
+	"""pytest's pytester, with the harness's plugin loaded in the sessions it runs (see :data:`PLUGIN_OPTIONS`).
+
+	Pytester clears ``PYTEST_ADDOPTS`` when it starts, so the options are set after that.
+
+	:returns: the pytester
+	:rtype: pytest.Pytester
+	"""
+
+	monkeypatch.setenv('PYTEST_ADDOPTS', ' '.join(PLUGIN_OPTIONS))
+	return pytester
 
 
 @fixture

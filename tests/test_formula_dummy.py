@@ -17,11 +17,11 @@ DUMMY_FORMULA = Path(__file__).parent / 'data' / 'dummy-formula'
 
 
 @mark.integration
-def test_dummy_formula_project():
+def test_dummy_formula_project(plugin_options):
 	"""Every test of the dummy formula passes, on every entry of its matrix."""
 
 	environment = dict(environ)
 	environment[SESSION_ENVIRONMENT] = session_id()
-	result = run([executable, '-m', 'pytest', '-v', '-p', 'no:cacheprovider', str(DUMMY_FORMULA)], stdout=PIPE, stderr=STDOUT, text=True, env=environment)
+	result = run([executable, '-m', 'pytest', '-v', '-p', 'no:cacheprovider'] + plugin_options + [str(DUMMY_FORMULA)], stdout=PIPE, stderr=STDOUT, text=True, env=environment)
 	assert result.returncode == 0, result.stdout
 	assert ' 12 passed' in result.stdout.splitlines()[-1], result.stdout

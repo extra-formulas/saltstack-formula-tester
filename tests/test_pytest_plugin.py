@@ -1,7 +1,7 @@
 #!python
 """Tests for the pytest plugin, run in isolated pytest sessions that only collect, or don't need a container.
 
-The plugin is registered by the package's entry point, so these sessions load it the way a formula project would. The matrices name platforms of the packaged catalog.
+The sessions load the plugin from this source tree, whether the package is installed or not (see ``PLUGIN_OPTIONS`` in ``conftest.py``). The matrices name platforms of the packaged catalog.
 """
 
 MATRIX = "'3008':\n  osfinger: [Debian-13, Rocky Linux-9]\n'3006':\n  osfinger: Rocky Linux-9\n"

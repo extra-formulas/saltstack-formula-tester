@@ -1,0 +1,71 @@
+# Ubuntu 16.10 with systemd as PID 1 and Salt installed from the official onedir
+# repository.
+#
+# SALT_VERSION is the requested version, passed by the handler as given: a major
+# version (3008) installs the latest release of that line, an exact release
+# (3008.6) installs exactly that one. The apt pin keeps it there, so later
+# upgrades stay within the requested version.
+#
+# The package cache timers are disabled: a container shares the host's boot clock,
+# so they fire as soon as it starts, slow its boot and hold the package lock while
+# a formula runs. The image is refreshed by its own update, once per session.
+#
+# apt-daily.timer is the only one this release has: apt-daily-upgrade.timer and
+# motd-news.timer came later, and systemctl disable fails on a unit that doesn't
+# exist.
+#
+# The base image is the last one Docker's official images built for 16.10, on
+# Docker Hub only: the ECR mirror of the official images no longer carries it. It
+# predates multi-architecture tags and is amd64 only, so catalog.yaml limits this
+# platform to amd64. (An arm64 build exists in its own repository, arm64v8/ubuntu,
+# but a FROM can't map TARGETARCH to that name, and the classic Docker builder
+# pulls every stage, so a stage per architecture fails.)
+#
+# 16.10 reached its end of life in 2017 and lives on old-releases.ubuntu.com;
+# the image's sources (archive and security) are pointed there
+# before the first apt-get update, and source packages are dropped from them.
+#
+# This apt (1.3) has no https support of its own, so apt-transport-https is
+# installed with curl. It also can't read an ASCII-armored key in Signed-By, so
+# the Salt key is converted to a binary keyring (with gnupg), the one salt.sources
+# names.
+#
+# ondemand.service, shipped by systemd itself on this release, is masked: it sets
+# the host's CPU frequency governor, which a container can't do. It is skipped only
+# when systemd knows it runs in a container, which Docker doesn't tell it.
+#
+# salt.sources is put in place only once the key is: the first apt-get update
+# runs before curl and its CA certificates are installed.
+#
+# Every platform must install its upgrade script at
+# /opt/saltstack-formula-tester/upgrade; in-place image updates run it.
+
+FROM docker.io/library/ubuntu:16.10
+
+ARG SALT_VERSION
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+COPY salt.sources /tmp/salt.sources
+COPY upgrade /opt/saltstack-formula-tester/upgrade
+
+RUN chmod 0755 /opt/saltstack-formula-tester/upgrade \
+	&& case "${SALT_VERSION}" in *.*) salt_pin="${SALT_VERSION}" ;; *) salt_pin="${SALT_VERSION}.*" ;; esac \
+	&& sed -i -e 's#http://\(archive\|security\)\.ubuntu\.com/ubuntu/#http://old-releases.ubuntu.com/ubuntu/#' -e '/^deb-src /d' /etc/apt/sources.list \
+	&& apt-get update \
+	&& apt-get install --yes --no-install-recommends apt-transport-https ca-certificates curl gnupg systemd systemd-sysv \
+	&& mkdir -p /etc/apt/keyrings \
+	&& curl -fsSL -o /etc/apt/keyrings/salt-archive-keyring.asc https://packages.broadcom.com/artifactory/api/security/keypair/SaltProjectKey/public \
+	&& gpg --dearmor < /etc/apt/keyrings/salt-archive-keyring.asc > /etc/apt/keyrings/salt-archive-keyring.gpg \
+	&& rm /etc/apt/keyrings/salt-archive-keyring.asc \
+	&& mv /tmp/salt.sources /etc/apt/sources.list.d/salt.sources \
+	&& printf 'Package: salt-*\nPin: version %s\nPin-Priority: 1001\n' "${salt_pin}" > /etc/apt/preferences.d/salt-pin-1001 \
+	&& apt-get update \
+	&& apt-get install --yes --no-install-recommends salt-minion \
+	&& systemctl disable salt-minion apt-daily.timer \
+	&& systemctl mask getty.target systemd-udevd.service systemd-logind.service ondemand.service \
+	&& /opt/saltstack-formula-tester/upgrade
+
+STOPSIGNAL SIGRTMIN+3
+
+CMD ["/lib/systemd/systemd"]

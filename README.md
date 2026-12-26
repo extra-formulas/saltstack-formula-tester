@@ -71,7 +71,9 @@ Each test uses the closest `test-matrix.yaml` in its directory or above it, so k
 Container images are available for these platforms (`osfinger` values), on `amd64` and `arm64`, each with Salt 3006, 3007 and 3008:
 
 - **RedHat family:** AlmaLinux-8, AlmaLinux-9, AlmaLinux-10, Alibaba Cloud Linux-3, Amazon Linux-2023, CentOS Stream-9, CentOS Stream-10, Fedora Linux-43, Fedora Linux-44, Fedora Linux-45, MIRACLE LINUX-8, MIRACLE LINUX-9, OpenCloudOS-9, openEuler-20, openEuler-22, openEuler-24, openEuler-26, Oracle Linux Server-8, Oracle Linux Server-9, Oracle Linux Server-10, Red Hat Enterprise Linux-8, Red Hat Enterprise Linux-9, Red Hat Enterprise Linux-10, Rocky Linux-8, Rocky Linux-9, Rocky Linux-10, TencentOS Server-4
-- **Debian family:** Debian-12, Debian-13, Deepin-25, openKylin-3, Parrot Security-7, Ubuntu-22.04, Ubuntu-24.04, Ubuntu-26.04, Ubuntu-26.10
+- **Debian family:** Debian-9, Debian-10, Debian-11, Debian-12, Debian-13, Deepin-25, openKylin-3, Parrot Security-7, Ubuntu-16.10, Ubuntu-17.04, Ubuntu-17.10, Ubuntu-18.04, Ubuntu-18.10, Ubuntu-19.04, Ubuntu-19.10, Ubuntu-20.04, Ubuntu-20.10, Ubuntu-21.04, Ubuntu-21.10, Ubuntu-22.04, Ubuntu-22.10, Ubuntu-23.04, Ubuntu-23.10, Ubuntu-24.04, Ubuntu-24.10, Ubuntu-25.04, Ubuntu-25.10, Ubuntu-26.04, Ubuntu-26.10
+
+Ubuntu-16.10 is the exception: its only image is amd64, so it's available on `amd64` only.
 
 Red Hat Enterprise Linux is tested with Red Hat's freely available UBI images, which hold only a subset of RHEL's packages. A formula that needs packages outside that subset can't be tested on RHEL yet.
 

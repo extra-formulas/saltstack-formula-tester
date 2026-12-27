@@ -1,0 +1,14 @@
+#!/bin/sh
+# Upgrade every installed package, Salt included (within the version the image was
+# locked to). Installed in the image as /opt/saltstack-formula-tester/upgrade and run
+# by in-place image updates.
+#
+# It ends by emptying /etc/machine-id, as a package update may have filled it: empty,
+# systemd gives each container its own transient ID; missing, it would take the
+# start for a first boot and reset every unit to its vendor preset.
+
+set -e
+
+dnf --assumeyes --refresh --setopt=install_weak_deps=False upgrade
+dnf clean all
+: > /etc/machine-id

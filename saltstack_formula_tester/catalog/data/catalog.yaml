@@ -17,6 +17,9 @@ defaults:
 # Per-platform overrides of "defaults", keyed by osfinger. Every key must be a
 # platform directory.
 platforms:
+  # Its only base image is amd64 (and 32-bit arm): no arm64.
+  Fedora-25:
+    arch: [amd64]
   # Its only base image predates multi-architecture tags: amd64 only.
   Ubuntu-16.10:
     arch: [amd64]

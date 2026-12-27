@@ -1,0 +1,10 @@
+# The official Salt repository, as one section with no version excludes: the
+# version is held by the dnf versionlock the Containerfile writes. Its priority
+# makes it win over Fedora's own salt packages.
+[saltproject]
+name=Salt Project
+baseurl=https://packages.broadcom.com/artifactory/saltproject-rpm/
+enabled=1
+gpgcheck=1
+gpgkey=https://packages.broadcom.com/artifactory/api/security/keypair/SaltProjectKey/public
+priority=10

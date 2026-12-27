@@ -25,8 +25,8 @@ Hosts are expected to run cgroup v2 only (the unified hierarchy, `/sys/fs/cgroup
 | systemd | Release tried | On a cgroup v2 host |
 |---|---|---|
 | 215 | Debian 8 | doesn't boot |
-| 229 | Ubuntu 16.04 | doesn't boot |
-| 231 | Ubuntu 16.10 | boots clean, Salt works |
+| 229 | Ubuntu 16.04, Fedora 24 | doesn't boot |
+| 231 | Ubuntu 16.10, Fedora 25 | boots clean, Salt works |
 | 232 | Debian 9 | boots clean, Salt works |
 | 237 | Ubuntu 18.04 | boots clean, Salt works |
 
@@ -43,9 +43,9 @@ It stays PID 1 but never comes up (`systemctl` gets no D-Bus connection, or repo
 
 ### Old releases
 
-What came up while adding old Debian and Ubuntu releases, and is likely to again:
+What came up while adding old releases, and is likely to again:
 
-- **Archived repositories.** Once a release leaves LTS, its packages move off the main mirrors (to `archive.debian.org`, `old-releases.ubuntu.com`), while its last base image still points at the old ones. Sometimes the indexes stay but the packages are gone, so `apt-get update` works and installs fail with 404. Point the sources at the archive before the first `apt-get update`, and check which suites the archive really holds: some are gone even there (`stretch-updates`, `jessie-updates`). The move can come months after the end of life (Ubuntu 25.04 was still on the main mirrors in December 2026), so a definition that works today can break when its release is moved: it then needs the rewrite too.
+- **Archived repositories.** Once a release leaves LTS, its packages move off the main mirrors (to `archive.debian.org`, `old-releases.ubuntu.com`, `vault.centos.org`), while its last base image still points at the old ones. Sometimes the indexes stay but the packages are gone, so `apt-get update` works and installs fail with 404. Point the sources at the archive before the first `apt-get update` (or `dnf` run), and check which suites the archive really holds: some are gone even there (`stretch-updates`, `jessie-updates`). The move can come months after the end of life (Ubuntu 25.04 was still on the main mirrors in December 2026), so a definition that works today can break when its release is moved: it then needs the rewrite too.
 - **Old apt.** apt before 1.5 has no built-in https: install `apt-transport-https` with curl. apt before 1.4 doesn't take an ASCII-armored (`.asc`) key in `Signed-By`, and reports the Salt packages as unauthenticated: convert it with `gpg --dearmor`. apt before 1.1 can't read deb822 `.sources` files at all.
 - **Single-architecture images.** Official images from before multi-architecture tags (Ubuntu 16.10's, for one) are amd64 only under `library`; other architectures have their own repositories (`arm64v8/ubuntu`). A `FROM` can't map `TARGETARCH` to those names, and Docker's classic builder pulls every stage, so a stage per architecture fails too. Such a platform is limited to amd64 in `catalog.yaml`.
 - **Units that don't exist yet.** `systemctl disable` fails on a unit the release doesn't ship (`apt-daily-upgrade.timer` and `motd-news.timer` are missing from Ubuntu 16.10, for one). Disable only what's there.
